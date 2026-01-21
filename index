@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+    <title>专题学习：陆主任药酒推广调研</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: #f7f7f7;
+            color: #333;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 500px;
+            margin: 0 auto;
+            background: #fff;
+            min-height: 100vh;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+            position: relative;
+        }
+
+        .header {
+            padding: 15px;
+            text-align: center;
+            background: #07c160;
+            color: white;
+            font-weight: bold;
+        }
+
+        .video-box {
+            width: 100%;
+            background: #000;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        video {
+            width: 100%;
+            display: block;
+        }
+
+        #quiz-section {
+            display: none;
+            padding: 25px 20px;
+            padding-bottom: 50px;
+        }
+
+        .quiz-title {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            line-height: 1.4;
+            color: #000;
+        }
+
+        .option-label {
+            display: block;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            margin-bottom: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+        }
+
+        .option-label:active {
+            background: #f0f0f0;
+        }
+
+        /* 选中态样式优化 */
+        .option-label.selected {
+            border-color: #07c160;
+            background: #e8faf0;
+            font-weight: 500;
+        }
+
+        input[type="radio"] {
+            margin-right: 10px;
+            transform: scale(1.2);
+            accent-color: #07c160;
+        }
+
+        .btn-submit {
+            background: #07c160;
+            color: #fff;
+            border: none;
+            padding: 15px;
+            border-radius: 8px;
+            width: 100%;
+            font-size: 16px;
+            font-weight: bold;
+            margin-top: 10px;
+            cursor: pointer;
+        }
+
+        .btn-submit:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .status-msg {
+            text-align: center;
+            margin-top: 15px;
+            font-size: 14px;
+            color: #666;
+        }
+
+        .warning {
+            color: #fa5151;
+            font-size: 12px;
+            text-align: center;
+            padding: 10px;
+            background: #fffbe6;
+        }
+
+        /* 自定义 Toast 提示样式 */
+        .toast {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.85);
+            color: white;
+            padding: 15px 25px;
+            border-radius: 8px;
+            font-size: 15px;
+            z-index: 9999;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            max-width: 80%;
+            text-align: center;
+        }
+
+        .toast.show {
+            opacity: 1;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <div class="header">学习考核</div>
+
+        <div class="video-box">
+            <video id="studyVideo" playsinline webkit-playsinline x5-video-player-type="h5-page"
+                controlslist="nodownload" controls>
+                <source src="video1.mp4" type="video/mp4">
+            </video>
+            <div id="lock-tip" class="warning">⚠️ 请观看完整视频后参加答题（禁止快进）</div>
+        </div>
+
+        <div id="quiz-section">
+            <div class="quiz-title">问题：陆主任推广药酒的核心目的是什么？</div>
+
+            <!-- 添加 onclick 事件用于处理选中样式 -->
+            <label class="option-label" onclick="selectOption(this)"><input type="radio" name="answer" value="A"> A.
+                替代医院治疗</label>
+            <label class="option-label" onclick="selectOption(this)"><input type="radio" name="answer" value="B"> B.
+                让百姓在家轻松治病</label>
+            <label class="option-label" onclick="selectOption(this)"><input type="radio" name="answer" value="C"> C.
+                推销高价保健品</label>
+
+            <button class="btn-submit" id="submitBtn" onclick="checkAnswer()">提交答案</button>
+            <div id="chance-msg" class="status-msg">剩余答题机会：<span id="remain-count">2</span>次</div>
+        </div>
+
+        <!-- Toast 容器 -->
+        <div id="toast" class="toast"></div>
+    </div>
+
+    <script>
+        const video = document.getElementById('studyVideo');
+        const quizSection = document.getElementById('quiz-section');
+        const submitBtn = document.getElementById('submitBtn');
+        const chanceMsg = document.getElementById('chance-msg');
+        const remainCountSpan = document.getElementById('remain-count');
+        const lockTip = document.getElementById('lock-tip');
+
+        // Config
+        const CONFIG = {
+            storageKeyWatched: 'vibe_study_video_watched_v1',
+            storageKeyAttempts: 'vibe_study_attempts_left_v1',
+            maxAttempts: 2
+        };
+
+        // Init State
+        let lastTime = 0;
+        // 读取本地存储：剩余机会 (默认为 maxAttempts)
+        let attemptsLeft = parseInt(localStorage.getItem(CONFIG.storageKeyAttempts));
+        if (isNaN(attemptsLeft)) attemptsLeft = CONFIG.maxAttempts; // 如果还没存过，就是默认值
+
+        // 初始化页面状态
+        function initPage() {
+            // 1. 检查是否看过视频
+            const hasWatched = localStorage.getItem(CONFIG.storageKeyWatched) === 'true';
+            if (hasWatched) {
+                unlockQuiz(false); // 已看过，直接解锁，不自动滚动
+            }
+
+            // 2. 更新剩余次数显示
+            updateChanceDisplay();
+
+            // 3. 如果机会已经用完，锁定状态
+            if (attemptsLeft <= 0) {
+                disableQuiz("很抱歉，您的答题机会已用尽", true);
+            }
+        }
+
+        // 更新剩余次数UI
+        function updateChanceDisplay() {
+            remainCountSpan.innerText = attemptsLeft;
+            if (attemptsLeft === 0) {
+                chanceMsg.style.color = "red";
+            }
+        }
+
+        // 选中样式处理
+        function selectOption(label) {
+            // 移除所有选中态
+            document.querySelectorAll('.option-label').forEach(el => el.classList.remove('selected'));
+            // 添加当前选中态
+            label.classList.add('selected');
+        }
+
+        // 显示 Toast
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.classList.add('show');
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 2000);
+        }
+
+        // 解锁答题区
+        function unlockQuiz(autoScroll = true) {
+            lockTip.innerHTML = "✅ 视频已看完，请开始答题";
+            lockTip.style.background = "#e8faf0";
+            lockTip.style.color = "#07c160";
+            quizSection.style.display = 'block';
+            if (autoScroll) {
+                setTimeout(() => quizSection.scrollIntoView({ behavior: 'smooth' }), 100);
+            }
+        }
+
+        // 1. 禁止快进逻辑 (保持不变)
+        video.addEventListener('timeupdate', function () {
+            if (!video.seeking) {
+                lastTime = Math.max(lastTime, video.currentTime);
+            }
+        });
+
+        // 更严格的防快进：如果试图跳到比 lastTime 大太多的地方（允许1秒误差），拉回来
+        video.addEventListener('seeking', function () {
+            // 已经看过视频的话，允许随便拖动
+            if (localStorage.getItem(CONFIG.storageKeyWatched) === 'true') return;
+
+            if (video.currentTime > lastTime + 1) {
+                video.currentTime = lastTime;
+                showToast("⚠️ 请按顺序观看，禁止快进");
+            }
+        });
+
+        // 记录播放进度，防止刷新重置 lastTime (可选优化，这里简单做)
+        // 实际上最好每隔几秒存一下 lastTime，这里为了 MVP 简化，只由 ended 触发完成状态
+
+        // 2. 视频播放结束触发
+        video.addEventListener('ended', function () {
+            // 记录完成状态
+            localStorage.setItem(CONFIG.storageKeyWatched, 'true');
+            unlockQuiz(true);
+        });
+
+        // 3. 答题逻辑
+        function checkAnswer() {
+            if (attemptsLeft <= 0) return;
+
+            const selected = document.querySelector('input[name="answer"]:checked');
+            if (!selected) {
+                showToast("请先选择一个答案");
+                return;
+            }
+
+            const userAnswer = selected.value;
+
+            if (userAnswer === 'C') {
+                // 正确
+                showToast("🎉 恭喜你，回答正确！");
+                submitBtn.disabled = true;
+                submitBtn.innerText = "考核通过";
+                submitBtn.style.background = "#07c160";
+                chanceMsg.innerText = "考核已完成";
+                // 这里可以加一个 ajax 请求通知后端
+            } else {
+                // 错误
+                attemptsLeft--;
+                // 立即保存剩余次数
+                localStorage.setItem(CONFIG.storageKeyAttempts, attemptsLeft);
+                updateChanceDisplay();
+
+                if (attemptsLeft > 0) {
+                    showToast(`❌ 回答错误，还剩 ${attemptsLeft} 次机会`);
+                    // 稍微延迟一点清除选中，让用户看到反馈
+                    setTimeout(() => {
+                        selected.checked = false;
+                        document.querySelectorAll('.option-label').forEach(el => el.classList.remove('selected'));
+                    }, 1000);
+                } else {
+                    disableQuiz("机会已耗尽，考核未通过", true);
+                }
+            }
+        }
+
+        function disableQuiz(msg, isError) {
+            submitBtn.disabled = true;
+            submitBtn.innerText = isError ? "考核失败" : "已结束";
+            if (isError) submitBtn.style.background = "#ccc";
+            chanceMsg.innerText = msg;
+            if (isError) {
+                showToast("❌ " + msg);
+            }
+        }
+
+        // 启动初始化
+        initPage();
+
+    </script>
+
+</body>
+
+</html>
